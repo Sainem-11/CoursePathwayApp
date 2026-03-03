@@ -1,7 +1,10 @@
 import pygame
 from .screen_base import ScreenBase
 from .widgets import Button
-from data.course_data import courses
+from data.course_data import subjects
+
+NAME_TO_SUBJECT = {s["name"]: s for s in subjects}
+
 
 class SubjectExplorerScreen(ScreenBase):
     def __init__(self, app):
@@ -26,18 +29,21 @@ class SubjectExplorerScreen(ScreenBase):
         # Mapping interests → subjects
         self.interest_map = {
             "Science": ["Biology", "Chemistry", "Physics"],
-            "Maths": ["Mathematics", "Economics", "Physics"],
+            "Maths": ["Maths", "Physics"],
             "Writing": ["English Literature", "History", "Psychology"],
-            "Creativity": ["Art & Design", "Media Studies"],
-            "Social Sciences": ["Psychology", "Sociology", "Politics"],
+            "Creativity": ["Art"],
+            "Social Sciences": ["Psychology"],
             "Technology": ["Computer Science", "Physics"],
-            "Business": ["Business", "Economics"],
-            "Humanities": ["History", "Politics", "Geography"]
+            "Business": ["Business"],
+            "Humanities": ["History", "Geography"]
         }
 
-        self.recommended = []
-        self.selected_subject = None
-        self.similar_subjects = []
+        # Scores for ordering
+        self.scores = {s["name"]: 0 for s in subjects}
+
+        # Scrolling
+        self.scroll_offset = 0
+        self.max_scroll = 0
 
         # Buttons
         self.button_back = Button(
@@ -64,41 +70,24 @@ class SubjectExplorerScreen(ScreenBase):
     def update_recommendations(self):
         active = [i for i, v in self.interests.items() if v]
 
-        scores = {s: 0 for s in courses}
+        # Reset scores
+        self.scores = {s["name"]: 0 for s in subjects}
 
+        # Add points for each matching interest
         for interest in active:
             for subject in self.interest_map[interest]:
-                scores[subject] += 1
-
-        sorted_subjects = sorted(
-            scores.items(),
-            key=lambda x: (-x[1], -courses[x[0]]["difficulty"])
-        )
-
-        self.recommended = [s for s, score in sorted_subjects[:3] if score > 0]
-
-    def find_similar(self, subject):
-        base = courses[subject]
-        sims = []
-
-        for name, info in courses.items():
-            if name == subject:
-                continue
-
-            shared_skills = len(set(base["skills"]) & set(info["skills"]))
-            diff_close = abs(base["difficulty"] - info["difficulty"]) <= 2
-            work_close = abs(base["workload"] - info["workload"]) <= 2
-
-            score = shared_skills + diff_close + work_close
-            if score >= 2:
-                sims.append(name)
-
-        self.similar_subjects = sims[:5]
+                if subject in self.scores:
+                    self.scores[subject] += 1
 
     # ---------------- Event Handling ----------------
     def handle_event(self, event):
         self.button_back.handle_event(event)
         self.button_apply.handle_event(event)
+
+        # Scroll wheel
+        if event.type == pygame.MOUSEWHEEL:
+            self.scroll_offset += event.y * 40
+            self.scroll_offset = max(min(self.scroll_offset, 0), -self.max_scroll)
 
         if event.type == pygame.MOUSEBUTTONDOWN:
             mx, my = event.pos
@@ -113,27 +102,22 @@ class SubjectExplorerScreen(ScreenBase):
                     y += 50
                 return
 
-            # Recommended subject cards
-            if 300 < mx < 900:
-                y = 180
-                for subject in self.recommended:
-                    rect = pygame.Rect(300, y, 550, 100)
-                    if rect.collidepoint(mx, my):
-                        self.selected_subject = subject
-                        self.find_similar(subject)
-                    y += 120
+            # Subject cards
+            y = 180 + self.scroll_offset
+            ordered = sorted(subjects, key=lambda s: -self.scores[s["name"]])
 
-            # Profile buttons
-            if self.selected_subject:
-                add_btn = pygame.Rect(950, 880, 220, 55)
-                time_btn = pygame.Rect(950, 945, 220, 55)
+            for s in ordered:
+                card_rect = pygame.Rect(300, y, 900, 140)
+                add_btn = pygame.Rect(1100, y + 40, 120, 50)
 
+                # Add to A-levels button
                 if add_btn.collidepoint(mx, my):
-                    self.app.set_screen("schedule")
+                    schedule = self.app.screens["schedule"]
+                    name = s["name"]
+                    schedule.selected[name] = not schedule.selected.get(name, False)
+                    return
 
-                if time_btn.collidepoint(mx, my):
-                    self.app.screens["timetable"].selected_subject = self.selected_subject
-                    self.app.set_screen("timetable")
+                y += 160
 
     # ---------------- Drawing ----------------
     def draw(self, surface):
@@ -154,83 +138,44 @@ class SubjectExplorerScreen(ScreenBase):
             surface.blit(label, (90, y + 5))
             y += 50
 
-        # Recommended subjects
-        rec_title = self.font.render("Recommended Subjects", True, (0, 0, 80))
+        # Subjects title
+        rec_title = self.font.render("All Subjects (Ordered)", True, (0, 0, 80))
         surface.blit(rec_title, (300, 120))
 
-        y = 180
-        for subject in self.recommended:
-            pygame.draw.rect(surface, (220, 220, 255), (300, y, 550, 100))
-            name = self.small_font.render(subject, True, (0, 0, 0))
-            diff = self.tiny_font.render(f"Difficulty: {courses[subject]['difficulty']}", True, (0, 0, 0))
-            work = self.tiny_font.render(f"Workload: {courses[subject]['workload']}", True, (0, 0, 0))
+        # Ordered subjects
+        y = 180 + self.scroll_offset
+        ordered = sorted(subjects, key=lambda s: -self.scores[s["name"]])
 
+        total_height = len(ordered) * 160
+        self.max_scroll = max(0, total_height - 700)
+
+        for s in ordered:
+            pygame.draw.rect(surface, (220, 220, 255), (300, y, 900, 140))
+
+            name = self.small_font.render(f"{s['name']}  (Score: {self.scores[s['name']]})", True, (0, 0, 0))
             surface.blit(name, (320, y + 10))
-            surface.blit(diff, (320, y + 55))
-            surface.blit(work, (500, y + 55))
 
-            y += 120
+            # Show interests, careers, skills
+            interests_txt = self.tiny_font.render("Interests: " + ", ".join(s.get("interests", [])), True, (0, 0, 0))
+            careers_txt = self.tiny_font.render("Careers: " + ", ".join(s.get("careers", [])), True, (0, 0, 0))
+            skills_txt = self.tiny_font.render("Skills: " + ", ".join(s.get("skills", [])), True, (0, 0, 0))
 
-        # Subject profile panel
-        if self.selected_subject:
-            pygame.draw.rect(surface, (255, 255, 255), (900, 120, 650, 880))
-            pygame.draw.rect(surface, (0, 0, 0), (900, 120, 650, 880), 2)
+            surface.blit(interests_txt, (320, y + 50))
+            surface.blit(careers_txt, (320, y + 75))
+            surface.blit(skills_txt, (320, y + 100))
 
-            s = self.selected_subject
-            info = courses[s]
+            # Add-to-A-Levels button
+            schedule = self.app.screens["schedule"]
+            selected = schedule.selected.get(s["name"], False)
 
-            y2 = 140
+            btn_color = (180, 255, 180) if selected else (220, 255, 220)
+            pygame.draw.rect(surface, btn_color, (1100, y + 40, 120, 50))
+            pygame.draw.rect(surface, (0, 80, 0), (1100, y + 40, 120, 50), 2)
 
-            # Title
-            title = self.font.render(s, True, (0, 0, 0))
-            surface.blit(title, (920, y2))
-            y2 += 60
+            btn_text = "Added" if selected else "Add"
+            surface.blit(self.small_font.render(btn_text, True, (0, 80, 0)), (1130, y + 55))
 
-            # Description
-            desc = self.tiny_font.render(info["description"], True, (0, 0, 0))
-            surface.blit(desc, (920, y2))
-            y2 += 40
-
-            # Difficulty / Workload / Assessment
-            for label in [
-                f"Difficulty: {info['difficulty']}",
-                f"Workload: {info['workload']}",
-                f"Assessment: {info['assessment']}"
-            ]:
-                surface.blit(self.tiny_font.render(label, True, (0, 0, 0)), (920, y2))
-                y2 += 30
-
-            # Skills
-            surface.blit(self.small_font.render("Skills:", True, (0, 0, 0)), (920, y2))
-            y2 += 40
-            for skill in info["skills"]:
-                surface.blit(self.tiny_font.render(f"- {skill}", True, (0, 0, 0)), (940, y2))
-                y2 += 30
-
-            # Careers
-            y2 += 20
-            surface.blit(self.small_font.render("Careers:", True, (0, 0, 0)), (920, y2))
-            y2 += 40
-            for c in info["careers"]:
-                surface.blit(self.tiny_font.render(f"- {c}", True, (0, 0, 0)), (940, y2))
-                y2 += 30
-
-            # Similar subjects
-            y2 += 20
-            surface.blit(self.small_font.render("Similar Subjects:", True, (0, 0, 0)), (920, y2))
-            y2 += 40
-            for sim in self.similar_subjects:
-                surface.blit(self.tiny_font.render(f"- {sim}", True, (0, 0, 0)), (940, y2))
-                y2 += 30
-
-            # Buttons (bottom)
-            pygame.draw.rect(surface, (220, 255, 220), (950, 880, 220, 55))
-            pygame.draw.rect(surface, (200, 240, 200), (950, 880, 220, 55), 2)
-            surface.blit(self.small_font.render("Add to A Levels", True, (0, 80, 0)), (970, 895))
-
-            pygame.draw.rect(surface, (220, 220, 255), (950, 945, 220, 55))
-            pygame.draw.rect(surface, (200, 200, 240), (950, 945, 220, 55), 2)
-            surface.blit(self.small_font.render("Add to Timetable", True, (0, 0, 80)), (960, 960))
+            y += 160
 
         # Buttons
         self.button_back.draw(surface)

@@ -1,7 +1,7 @@
 import pygame
 from .screen_base import ScreenBase
 from .widgets import Button
-from data.course_data import courses
+from data.course_data import subjects
 
 class ScheduleScreen(ScreenBase):
     def __init__(self, app):
@@ -10,8 +10,10 @@ class ScheduleScreen(ScreenBase):
         self.font = pygame.font.SysFont("arial", 26)
         self.small_font = pygame.font.SysFont("arial", 20)
 
-        # Track selected subjects
-        self.selected = {name: False for name in courses}
+        # Track selected subjects using subject names
+        self.subject_names = [s["name"] for s in subjects]
+        self.selected = {name: False for name in self.subject_names}
+
         self.message = ""
 
         # Buttons
@@ -36,7 +38,7 @@ class ScheduleScreen(ScreenBase):
         )
 
     def confirm_subjects(self):
-        chosen = [s for s, v in self.selected.items() if v]
+        chosen = [name for name, v in self.selected.items() if v]
 
         if len(chosen) < 3:
             self.message = "You must choose at least 3 A Levels"
@@ -57,7 +59,8 @@ class ScheduleScreen(ScreenBase):
             mx, my = event.pos
 
             y = 120
-            for name in courses:
+            for subject in subjects:
+                name = subject["name"]
                 box = pygame.Rect(40, y + 20, 30, 30)
 
                 if box.collidepoint(mx, my):
@@ -76,18 +79,24 @@ class ScheduleScreen(ScreenBase):
         surface.fill((245, 245, 250))
 
         title = self.font.render("Choose Your A Levels (3 or 4)", True, (0, 0, 80))
-        surface.blit(title, (self.app.width//2 - 200, 60))
+        surface.blit(title, (self.app.width // 2 - 200, 60))
 
         y = 120
-        for name in courses:
+        for subject in subjects:
+            name = subject["name"]
+
+            # Checkbox
             pygame.draw.rect(surface, (0, 0, 0), (40, y, 30, 30), 2)
             if self.selected[name]:
                 pygame.draw.rect(surface, (50, 150, 255), (40, y, 30, 30))
 
+            # Label
             label = self.small_font.render(name, True, (0, 0, 0))
             surface.blit(label, (90, y + 5))
+
             y += 50
 
+        # Error message
         if self.message:
             msg = self.small_font.render(self.message, True, (200, 0, 0))
             surface.blit(msg, (40, 520))

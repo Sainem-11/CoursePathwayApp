@@ -46,8 +46,13 @@ class HomeScreen(ScreenBase):
                 hover_color=(240, 200, 200),
                 text_color=(120, 0, 0),
                 callback=lambda: self.app.set_screen("timetable")
-            )
+            ),
+            
         ]
+
+    def go_to_recommendations(self):
+        from .recommendation_screen import RecommendationScreen
+        self.app.set_screen(RecommendationScreen(self.app))
 
     def handle_event(self, event):
         for b in self.buttons:
@@ -58,7 +63,7 @@ class HomeScreen(ScreenBase):
 
         # Title
         title = self.font.render("Course Pathway Assistant", True, (0, 0, 80))
-        surface.blit(title, (self.app.width//2 - 330, 120))
+        surface.blit(title, (self.app.width // 2 - 330, 120))
 
         # Buttons
         for b in self.buttons:

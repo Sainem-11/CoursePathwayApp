@@ -1,7 +1,15 @@
 import pygame
 from .screen_base import ScreenBase
 from .widgets import Button
-from data.course_data import courses
+from data.course_data import subjects
+
+
+def get_subject_by_name(name):
+    for s in subjects:
+        if s["name"] == name:
+            return s
+    return None
+
 
 class TimetableScreen(ScreenBase):
     def __init__(self, app):
@@ -31,6 +39,7 @@ class TimetableScreen(ScreenBase):
         self.cell_h = 110
         self.grid = [[None for _ in self.days] for _ in self.periods]
 
+        # This will be filled from ScheduleScreen: list of subject names
         self.subjects = []
         self.selected_subject = None
         self.message = ""
@@ -70,21 +79,31 @@ class TimetableScreen(ScreenBase):
         self.grid = [[None for _ in self.days] for _ in self.periods]
         self.message = ""
 
-    def count_subject_slots(self, subject):
+    def count_subject_slots(self, subject_name):
         return sum(
             1 for r in range(len(self.periods))
             for c in range(len(self.days))
-            if self.grid[r][c] == subject
+            if self.grid[r][c] == subject_name
         )
 
     def calculate_total_workload(self):
+        # Map workload strings to numeric hours
+        workload_map = {"low": 3, "medium": 5, "high": 7}
+
         used = {
             self.grid[r][c]
             for r in range(len(self.periods))
             for c in range(len(self.days))
             if self.grid[r][c] and self.grid[r][c] not in ["Study", "Free"]
         }
-        return sum(courses[s]["workload"] for s in used)
+
+        total = 0
+        for name in used:
+            subj = get_subject_by_name(name)
+            if subj:
+                w_str = subj.get("workload", "medium")
+                total += workload_map.get(w_str, 5)
+        return total
 
     def fill_study_and_free(self):
         empty = [
@@ -102,8 +121,20 @@ class TimetableScreen(ScreenBase):
 
     def auto_generate(self):
         self.clear_timetable()
-        subjects = self.subjects[:]
-        subjects.sort(key=lambda s: courses[s]["workload"])
+
+        # Work with a copy of selected subject names
+        selected_names = self.subjects[:]
+
+        # Sort by workload (low → high)
+        def workload_value(name):
+            subj = get_subject_by_name(name)
+            if not subj:
+                return 2
+            w = subj.get("workload", "medium")
+            return {"low": 1, "medium": 2, "high": 3}.get(w, 2)
+
+        selected_names.sort(key=workload_value)
+
         max_per = 5
         fill_positions = [
             (r, c)
@@ -111,14 +142,15 @@ class TimetableScreen(ScreenBase):
             for c in range(len(self.days))
         ]
         idx = 0
-        for subject in subjects:
+        for name in selected_names:
             placed = 0
             while placed < max_per and idx < len(fill_positions):
                 r, c = fill_positions[idx]
                 if self.grid[r][c] is None:
-                    self.grid[r][c] = subject
+                    self.grid[r][c] = name
                     placed += 1
                 idx += 1
+
         self.fill_study_and_free()
 
     # ---------------- Events ----------------
@@ -134,11 +166,11 @@ class TimetableScreen(ScreenBase):
             sidebar_x = self.app.width - self.sidebar_width
             if mx > sidebar_x:
                 y = self.top_margin
-                for subject in self.subjects:
+                for name in self.subjects:
                     rect = pygame.Rect(sidebar_x + 20, y, self.sidebar_width - 40, 45)
                     if rect.collidepoint(mx, my):
-                        self.selected_subject = subject
-                        self.message = f"Selected: {subject}"
+                        self.selected_subject = name
+                        self.message = f"Selected: {name}"
                     y += 55
                 return
 
@@ -186,10 +218,10 @@ class TimetableScreen(ScreenBase):
         # Sidebar on the RIGHT
         sidebar_x = self.app.width - self.sidebar_width + 20
         y = self.top_margin
-        for subject in self.subjects:
-            color = (180, 220, 255) if subject == self.selected_subject else (220, 220, 220)
+        for name in self.subjects:
+            color = (180, 220, 255) if name == self.selected_subject else (220, 220, 220)
             pygame.draw.rect(surface, color, (sidebar_x, y, self.sidebar_width - 40, 45))
-            txt = self.small_font.render(subject, True, (0, 0, 0))
+            txt = self.small_font.render(name, True, (0, 0, 0))
             surface.blit(txt, (sidebar_x + 10, y + 10))
             y += 55
 

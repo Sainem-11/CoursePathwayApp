@@ -1,7 +1,17 @@
 import pygame
 from .screen_base import ScreenBase
 from .widgets import Button
-from data.course_data import courses
+from data.course_data import subjects
+
+
+# Convert difficulty/workload strings → numeric values for sorting
+def difficulty_value(d):
+    return {"low": 1, "medium": 2, "high": 3}.get(d, 2)
+
+
+def workload_value(w):
+    return {"low": 1, "medium": 2, "high": 3}.get(w, 2)
+
 
 class SortingScreen(ScreenBase):
     def __init__(self, app):
@@ -59,7 +69,6 @@ class SortingScreen(ScreenBase):
 
     # ---------------- Event Handling ----------------
     def handle_event(self, event):
-        # Buttons MUST handle events first
         self.button_back.handle_event(event)
         self.button_diff.handle_event(event)
         self.button_work.handle_event(event)
@@ -71,17 +80,25 @@ class SortingScreen(ScreenBase):
 
         # Title
         title = self.font.render("Sorting Visualiser", True, (0, 0, 80))
-        surface.blit(title, (self.app.width//2 - 150, 80))
+        surface.blit(title, (self.app.width // 2 - 150, 80))
 
-        # --- SORT DATA ---
+        # --- BUILD SORT DATA ---
         data = []
-        for name, info in courses.items():
-            if self.sort_key == "combined":
-                value = info["difficulty"] + info["workload"]
-            else:
-                value = info[self.sort_key]
+        for s in subjects:
+            name = s["name"]
+
+            if self.sort_key == "difficulty":
+                value = difficulty_value(s["difficulty"])
+
+            elif self.sort_key == "workload":
+                value = workload_value(s["workload"])
+
+            else:  # combined
+                value = difficulty_value(s["difficulty"]) + workload_value(s["workload"])
+
             data.append((name, value))
 
+        # Sort ascending
         data.sort(key=lambda x: x[1])
 
         # --- CHART LAYOUT ---
@@ -96,7 +113,7 @@ class SortingScreen(ScreenBase):
 
         max_value = max(v for _, v in data)
 
-        # --- DRAW BARS FIRST ---
+        # --- DRAW BARS ---
         for i, (name, value) in enumerate(data):
             x = chart_x + i * (bar_width + spacing)
             bar_h = int((value / max_value) * chart_height)
@@ -115,7 +132,7 @@ class SortingScreen(ScreenBase):
             val_text = self.small_font.render(str(value), True, (0, 0, 0))
             surface.blit(val_text, (x + bar_width // 4, y - 20))
 
-        # --- DRAW BUTTONS LAST (so they stay clickable) ---
+        # --- DRAW BUTTONS ---
         self.button_back.draw(surface)
         self.button_diff.draw(surface)
         self.button_work.draw(surface)
